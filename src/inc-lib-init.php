@@ -4,7 +4,7 @@
  * LEIDEN OPEN VARIATION DATABASE (LOVD)
  *
  * Created     : 2009-10-19
- * Modified    : 2026-11-25
+ * Modified    : 2026-12-02
  * For LOVD    : 3.0-31
  *
  * Copyright   : 2004-2026 Leiden University Medical Center; http://www.LUMC.nl/
@@ -1403,7 +1403,7 @@ function lovd_getIPSubnetEnd (int $nIP)
 {
     // Calculate the end of the subnet for the given IP address (integer value).
     // We use this a lot, so it helps writing readable code if we use a function like this.
-    return (ceil($nIP/256)*256)-1;
+    return (ceil(($nIP+1)/256)*256)-1;
 }
 
 
