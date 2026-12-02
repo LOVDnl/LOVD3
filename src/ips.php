@@ -4,7 +4,7 @@
  * LEIDEN OPEN VARIATION DATABASE (LOVD)
  *
  * Created     : 2026-11-21
- * Modified    : 2026-11-25
+ * Modified    : 2026-12-02
  * For LOVD    : 3.0-31
  *
  * Copyright   : 2004-2026 Leiden University Medical Center; http://www.LUMC.nl/
@@ -174,6 +174,23 @@ if (PATH_COUNT == 2 && ctype_digit($_PE[1]) && ACTION == 'edit') {
         'SELECT ip_start, ip_end, level, reason, annotation, IF(ip_start = ip_end, INET_NTOA(ip_start), CONCAT(INET_NTOA(ip_start), " - ", INET_NTOA(ip_end))) AS ip_range FROM ' . TABLE_IPS . ' WHERE ip_start > ? ORDER BY ip_start ASC LIMIT 1',
         [$zData['ip_start']])->fetchAssoc();
 
+    // All the logic for stretching.
+    $bStretchUp = $bStretchDown = false;
+
+    // Up?
+    if (!lovd_isIPFirstInSubnet($zData['ip_start'])
+        && (!$zPrevIP || lovd_getIPSubnetEnd($zPrevIP['ip_end']) < lovd_getIPSubnetStart($zData['ip_start']))) {
+        $bStretchUp = true;
+    }
+
+    // Down?
+    if (!lovd_isIPLastInSubnet($zData['ip_end'])
+        && (!$zNextIP || lovd_getIPSubnetEnd($zData['ip_end']) < lovd_getIPSubnetStart($zNextIP['ip_start']))) {
+        $bStretchDown = true;
+    }
+
+
+
     if (!empty($_POST)) {
         lovd_errorClean();
 
@@ -183,22 +200,18 @@ if (PATH_COUNT == 2 && ctype_digit($_PE[1]) && ACTION == 'edit') {
             // Fields to be used.
             $aFields = array('level', 'reason', 'annotation');
 
-            if (!empty($_POST['stretch-up'])) {
+            if (!empty($_POST['stretch-up']) && $bStretchUp) {
                 // Instead of editing normally, we'll also update the start IP to *.0.
                 $nNewID = lovd_getIPSubnetStart($zData['ip_start']);
-                if ($nNewID > $zPrevIP['ip_end']) {
-                    $_DATA->updateEntry(['ip_start' => $nID], $_POST, $aFields);
-                    // By design, updateEntry() can't help us, as we need to change the ID of the entry.
-                    $b = $_DB->q('UPDATE ' . TABLE_IPS . ' SET ip_start = ? WHERE ip_start = ?', [$nNewID, $nID]);
-                }
+                $_DATA->updateEntry(['ip_start' => $nID], $_POST, $aFields);
+                // By design, updateEntry() can't help us, as we need to change the ID of the entry.
+                $b = $_DB->q('UPDATE ' . TABLE_IPS . ' SET ip_start = ? WHERE ip_start = ?', [$nNewID, $nID]);
 
-            } elseif (!empty($_POST['stretch-down'])) {
+            } elseif (!empty($_POST['stretch-down']) && $bStretchDown) {
                 // Instead of editing normally, we'll also update the end IP to *.255.
-                if (!$zNextIP || lovd_getIPSubnetStart($zData['ip_end']) != lovd_getIPSubnetStart($zNextIP['ip_start'])) {
-                    $aFields[] = 'ip_end';
-                    $_POST['ip_end'] = lovd_getIPSubnetEnd($zData['ip_end']);
-                    $_DATA->updateEntry(['ip_start' => $nID], $_POST, $aFields);
-                }
+                $aFields[] = 'ip_end';
+                $_POST['ip_end'] = lovd_getIPSubnetEnd($zData['ip_end']);
+                $_DATA->updateEntry(['ip_start' => $nID], $_POST, $aFields);
 
             } else {
                 $_DATA->updateEntry(['ip_start' => $nID], $_POST, $aFields);
@@ -242,18 +255,12 @@ if (PATH_COUNT == 2 && ctype_digit($_PE[1]) && ACTION == 'edit') {
                       ));
 
     // If we can stretch the IP up, offer to do so.
-    if (!lovd_isIPFirstInSubnet($zData['ip_start'])
-        && lovd_getIPSubnetEnd($zPrevIP['ip_end']) < lovd_getIPSubnetStart($zData['ip_start'])) {
-        // We can stretch this IP up, as its start doesn't end with *.0.
-        // Also, the previous IP entry does not end in the same subnet.
+    if ($bStretchUp) {
         $aForm[] = ['', '', 'submit', 'Stretch up to *.0', 'stretch-up'];
     }
 
     // If we can stretch the IP down, offer to do so.
-    if (!lovd_isIPLastInSubnet($zData['ip_end'])
-        && (!$zNextIP || lovd_getIPSubnetEnd($zData['ip_end']) < lovd_getIPSubnetStart($zNextIP['ip_start']))) {
-        // We can stretch the IP range down, as its end doesn't end with *.255.
-        // Also, the next IP is in a different subnet.
+    if ($bStretchDown) {
         $aForm[] = ['', '', 'submit', 'Stretch down to *.255', 'stretch-down'];
     }
     lovd_viewForm($aForm);
