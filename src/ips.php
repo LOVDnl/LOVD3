@@ -174,8 +174,8 @@ if (PATH_COUNT == 2 && ctype_digit($_PE[1]) && ACTION == 'edit') {
         'SELECT ip_start, ip_end, level, reason, annotation, IF(ip_start = ip_end, INET_NTOA(ip_start), CONCAT(INET_NTOA(ip_start), " - ", INET_NTOA(ip_end))) AS ip_range FROM ' . TABLE_IPS . ' WHERE ip_start > ? ORDER BY ip_start ASC LIMIT 1',
         [$zData['ip_start']])->fetchAssoc();
 
-    // All the logic for stretching.
-    $bStretchUp = $bStretchDown = false;
+    // All the logic for stretching and merging.
+    $bStretchUp = $bStretchDown = $bMergeDown = false;
 
     // Up?
     if (!lovd_isIPFirstInSubnet($zData['ip_start'])
@@ -184,7 +184,24 @@ if (PATH_COUNT == 2 && ctype_digit($_PE[1]) && ACTION == 'edit') {
     }
 
     // Down?
-    if (!lovd_isIPLastInSubnet($zData['ip_end'])
+    if ($zNextIP && $zData['level'] == $zNextIP['level']
+        && lovd_getIPSubnetStart($zData['ip_end']) >= lovd_getIPSubnetStart($zNextIP['ip_start'])) {
+        // Merging within the same subnet OR merging with an overlapping entry.
+        $bMergeDown = true;
+    } elseif ($zNextIP && $zData['level'] == $zNextIP['level']
+        && lovd_getIPNetworkStart($zData['ip_end']) == lovd_getIPNetworkStart($zNextIP['ip_start'])
+        && ($zNextIP['ip_start'] - $zData['ip_end']) < (50*256)) {
+        // Merging within the same network.
+        $bMergeDown = true;
+    } elseif ($zNextIP && $zData['level'] == $zNextIP['level']
+        && ($zData['ip_end'] - $zData['ip_start'] + 1) >= (256*256)
+        && ($zNextIP['ip_end'] - $zNextIP['ip_start'] + 1) >= (256*256)
+        && ($zNextIP['ip_start'] - $zData['ip_end']) == 1
+        && $zData['reason'] == $zNextIP['reason'] && $zData['annotation'] == $zNextIP['annotation']) {
+        // Merging two adjacent full network blocks.
+        // Our reason and annotation should be the same.
+        $bMergeDown = true;
+    } elseif (!lovd_isIPLastInSubnet($zData['ip_end'])
         && (!$zNextIP || lovd_getIPSubnetEnd($zData['ip_end']) < lovd_getIPSubnetStart($zNextIP['ip_start']))) {
         $bStretchDown = true;
     }
@@ -212,6 +229,16 @@ if (PATH_COUNT == 2 && ctype_digit($_PE[1]) && ACTION == 'edit') {
                 $aFields[] = 'ip_end';
                 $_POST['ip_end'] = lovd_getIPSubnetEnd($zData['ip_end']);
                 $_DATA->updateEntry(['ip_start' => $nID], $_POST, $aFields);
+
+            } elseif (!empty($_POST['merge-down']) && $bMergeDown) {
+                // Instead of editing normally, we'll also update the end IP and merge.
+                // Note, the "next" IP may actually be an overlapping IP!
+                $aFields[] = 'ip_end';
+                $_POST['ip_end'] = max($zData['ip_end'], $zNextIP['ip_end']); // This handles overlapping IPs.
+                $_DB->beginTransaction();
+                $_DATA->updateEntry(['ip_start' => $nID], $_POST, $aFields);
+                $_DATA->deleteEntry(['ip_start' => $zNextIP['ip_start']]);
+                $_DB->commit();
 
             } else {
                 $_DATA->updateEntry(['ip_start' => $nID], $_POST, $aFields);
@@ -262,6 +289,22 @@ if (PATH_COUNT == 2 && ctype_digit($_PE[1]) && ACTION == 'edit') {
     // If we can stretch the IP down, offer to do so.
     if ($bStretchDown) {
         $aForm[] = ['', '', 'submit', 'Stretch down to *.255', 'stretch-down'];
+    }
+
+    // Show the next entry if it isn't too far away, so we can offer to merge or so you can see whether the network extends further.
+    if ($zNextIP && ($zNextIP['ip_start'] - $zData['ip_end']) < (10*256*256)) {
+        $aForm = array_merge($aForm, [
+            'skip',
+            'hr',
+            ['Next entry', '', 'print', $zNextIP['ip_range'] . ' (<A href="' . $_PE[0] . '/' . $zNextIP['ip_start'] . '?edit' . (empty($_REQUEST['automating'])? '' : '&automating=1') . '">edit</A>) (distance: ' . ($zNextIP['ip_start'] - $zData['ip_end']) . ' IPs)'],
+            ['Level', '', 'print', $zNextIP['level']],
+            ['Reason', '', 'print', $zNextIP['reason']],
+            ['Annotation', '', 'print', $zNextIP['annotation']],
+        ]);
+        // Can we merge?
+        if ($bMergeDown) {
+            $aForm[] = ['', '', 'submit', 'Merge these entries', 'merge-down'];
+        }
     }
     lovd_viewForm($aForm);
 

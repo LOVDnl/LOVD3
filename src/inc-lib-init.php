@@ -1399,6 +1399,28 @@ function lovd_getIPData (string $sIP)
 
 
 
+function lovd_getIPNetworkEnd (int $nIP)
+{
+    // Calculate the end of the network for the given IP address (integer value).
+    // We use this a lot, so it helps writing readable code if we use a function like this.
+    return (ceil(($nIP+1)/(256*256))*256*256)-1;
+}
+
+
+
+
+
+function lovd_getIPNetworkStart (int $nIP)
+{
+    // Calculate the start of the network for the given IP address (integer value).
+    // We use this a lot, so it helps writing readable code if we use a function like this.
+    return floor($nIP/(256*256))*256*256;
+}
+
+
+
+
+
 function lovd_getIPSubnetEnd (int $nIP)
 {
     // Calculate the end of the subnet for the given IP address (integer value).
