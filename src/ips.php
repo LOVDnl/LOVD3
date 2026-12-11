@@ -4,7 +4,7 @@
  * LEIDEN OPEN VARIATION DATABASE (LOVD)
  *
  * Created     : 2026-11-21
- * Modified    : 2026-12-02
+ * Modified    : 2026-12-11
  * For LOVD    : 3.0-31
  *
  * Copyright   : 2004-2026 Leiden University Medical Center; http://www.LUMC.nl/
@@ -140,6 +140,96 @@ if (PATH_COUNT == 1 && ACTION == 'create') {
         $_DATA->getForm(),
         array(
             array('', '', 'submit', 'Create IP entry'),
+        ));
+    lovd_viewForm($aForm);
+
+    print('</FORM>' . "\n\n");
+
+    $_T->printFooter();
+    exit;
+}
+
+
+
+
+
+if (PATH_COUNT == 1 && ACTION == 'bulk-create') {
+    // URL: /ips?bulk-create
+    // Create new IP entries in bulk.
+
+    define('LOG_EVENT', 'IPCreateBulk');
+    define('PAGE_TITLE', lovd_getCurrentPageTitle());
+
+    require ROOT_PATH . 'class/object_ips.php';
+    $_DATA = new LOVD_IP();
+    require ROOT_PATH . 'inc-lib-form.php';
+
+    if (!empty($_POST)) {
+        lovd_errorClean();
+
+        $_DATA->checkFields($_POST);
+
+        if (!lovd_error()) {
+            // Fields to be used.
+            $aFields = array('ip_start', 'ip_end', 'level', 'reason', 'annotation');
+
+            $nCreated = 0;
+            foreach (preg_split('/\s+/', $_POST['name']) as $sIP) {
+                // Prepare values.
+                $sIPStart = str_replace('*', '0', $sIP);
+                $sIPEnd = str_replace('*', '255', $sIP);
+                while (substr_count($sIPStart, '.') < 3) {
+                    $sIPStart .= '.0';
+                    $sIPEnd .= '.255';
+                }
+                $_POST['ip_start'] = ip2long($sIPStart);
+                $_POST['ip_end'] = ip2long($sIPEnd);
+                $b = $_DATA->insertEntry($_POST, $aFields);
+                $nCreated++;
+            }
+
+            // Write to log...
+            lovd_writeLog('Event', LOG_EVENT, "Created $nCreated IP entries in bulk");
+
+            // Thank the user...
+            header('Refresh: 3; url=' . lovd_getInstallURL() . $_PE[0]);
+
+            $_T->printHeader();
+            $_T->printTitle();
+            lovd_showInfoTable("Successfully created $nCreated IP entries!", 'success');
+
+            $_T->printFooter();
+            exit;
+        }
+
+    } else {
+        // Default values.
+        $_DATA->setDefaultValues();
+    }
+
+
+
+    $_T->printHeader();
+    $_T->printTitle();
+
+    if (GET) {
+        print('      To create new IP entries in bulk, please fill out the form below.<BR>' . "\n" .
+              '      <BR>' . "\n\n");
+    }
+
+    lovd_errorPrint();
+
+    // Tooltip JS code.
+    lovd_includeJS('inc-js-tooltip.php');
+
+    // Table.
+    print('      <FORM action="' . CURRENT_PATH . '?' . ACTION . '" method="post">' . "\n");
+
+    // Array which will make up the form table.
+    $aForm = array_merge(
+        $_DATA->getForm(),
+        array(
+            array('', '', 'submit', 'Create IP entries'),
         ));
     lovd_viewForm($aForm);
 

@@ -102,7 +102,7 @@ class LOVD_IP extends LOVD_Object
         );
         parent::checkFields($aData, $zData, $aOptions);
 
-        if (!empty($aData['name'])) {
+        if (ACTION == 'create' && !empty($aData['name'])) {
             // First, if we're ending with a dot, assume we mean ".*". That will simplify things for us.
             if (str_ends_with($aData['name'], '.')) {
                 $_POST['name'] = $aData['name'] .= '*';
@@ -132,6 +132,37 @@ class LOVD_IP extends LOVD_Object
                     lovd_errorAdd('name', 'IP address or range is already listed.');
                 }
             }
+
+        } elseif (ACTION == 'bulk-create' && !empty($aData['name'])) {
+            foreach (preg_split('/\s+/', trim($aData['name'])) as $sIP) {
+                // Note: For technical reasons, we can only accept .* formats.
+                if (!preg_match('/([0-9]+\.){1,3}([0-9]+|\*)$/', $sIP)) {
+                    lovd_errorAdd('name', "Please double-check the IP format; '$sIP' does not follow any of the allowed formats.");
+                    continue;
+                } else {
+                    $aParts = explode('.', $sIP);
+                    foreach ($aParts as $sPart) {
+                        if (!($sPart == '*' || $sPart <= 255)) {
+                            lovd_errorAdd('name', "Please double-check the IP format; '$sIP' does not follow any of the allowed formats.");
+                            continue 2;
+                        }
+                    }
+                }
+
+                // Although MySQL's inet_aton() considers "1.0" the same as "1.0.0.0",
+                //  PHP's ip2long() does not work this way and lovd_isIPListed() does a IP4 check first.
+                $sIP = rtrim($sIP, '.*');
+                while (substr_count($sIP, '.') < 3) {
+                    $sIP .= '.0';
+                }
+                // Obviously, this is not fully correct for ranges.
+                // The range may still overlap with something, but we'll fix that later.
+                if (lovd_isIPListed($sIP)) {
+                    lovd_errorAdd('name', "IP address or range $sIP is already listed. Removed it from the list.");
+                    // Also, remove this IP from the list. This does not work for ranges.
+                    $_POST['name'] = rtrim(preg_replace(["/\b$sIP\b/", '/\r\n\r\n/'], ['', "\r\n"], $_POST['name']));
+                }
+            }
         }
 
         // XSS attack prevention. Deny input of HTML.
@@ -158,8 +189,9 @@ class LOVD_IP extends LOVD_Object
 
         // Array which will make up the form table.
         $this->aFormData = array(
-            array('POST', '', '', '', '35%', '14', '65%'),
+            array('POST', '', '', '', '20%', '14', '80%'),
   'name' => array('IP entry', 'Formats: 1.2.3.4, 1.2.3.*, 1.2.*, or 1.*', 'text', 'name', 20),
+  'bulk' => array('IP entries', 'Single IPs only', 'textarea', 'name', 50, 10),
             array('Level', '', 'select', 'level', 1, $aLevels, false, false, false),
             array('Reason', '', 'text', 'reason', 30),
             array('Annotation', '', 'text', 'annotation', 50),
@@ -167,6 +199,9 @@ class LOVD_IP extends LOVD_Object
 
         if (ACTION != 'create') {
             unset($this->aFormData['name']);
+        }
+        if (ACTION != 'bulk-create') {
+            unset($this->aFormData['bulk']);
         }
 
         return parent::getForm();
