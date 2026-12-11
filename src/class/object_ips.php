@@ -4,7 +4,7 @@
  * LEIDEN OPEN VARIATION DATABASE (LOVD)
  *
  * Created     : 2026-11-21
- * Modified    : 2026-11-24
+ * Modified    : 2026-12-11
  * For LOVD    : 3.0-31
  *
  * Copyright   : 2004-2026 Leiden University Medical Center; http://www.LUMC.nl/
@@ -116,6 +116,20 @@ class LOVD_IP extends LOVD_Object
                         lovd_errorAdd('name', 'Please double-check the IP format; it does not follow any of the allowed formats.');
                         break;
                     }
+                }
+            }
+
+            if (!lovd_error()) {
+                // Although MySQL's inet_aton() considers "1.0" the same as "1.0.0.0",
+                //  PHP's ip2long() does not work this way and lovd_isIPListed() does a IP4 check first.
+                $sIP = rtrim($aData['name'], '.*');
+                while (substr_count($sIP, '.') < 3) {
+                    $sIP .= '.0';
+                }
+                // Obviously, this is not fully correct for ranges.
+                // The range may still overlap with something, but we'll fix that later.
+                if (lovd_isIPListed($sIP)) {
+                    lovd_errorAdd('name', 'IP address or range is already listed.');
                 }
             }
         }
