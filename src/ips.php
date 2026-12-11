@@ -62,6 +62,26 @@ if (PATH_COUNT == 1 && !ACTION) {
     }
     print('      ' . number_format($nIPsListed) . ' IP addresses listed (' . number_format($nIPsListed*100/(256*256*256*256), 2) . "% of the internet)<BR><BR>\n");
 
+    // Detect overlaps.
+    $aIPsWithOverlap = [];
+    foreach ($zIPs as $i => $zIP) {
+        if (!$i) {
+            continue;
+        }
+
+        if ($zIP['ip_start'] < $zIPs[$i-1]['ip_end']) {
+            // Overlap!
+            $aIPsWithOverlap[] = $zIPs[$i-1];
+        }
+    }
+    if ($aIPsWithOverlap) {
+        print('      <B>Entries with overlapping sub entries:</B><BR>' . "\n");
+        foreach ($aIPsWithOverlap as $aIP) {
+            print('      <A href="' . CURRENT_PATH . '/' . $aIP['ip_start'] . '?edit">' . long2ip($aIP['ip_start']) . "</A><BR>\n");
+        }
+        print("      <BR>\n");
+    }
+
     require ROOT_PATH . 'class/object_ips.php';
     $_DATA = new LOVD_IP();
 
