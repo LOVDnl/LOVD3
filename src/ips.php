@@ -99,6 +99,22 @@ if (PATH_COUNT == 1 && !ACTION) {
             }
             print("          </TD>\n");
         }
+
+        // Also check the networks.
+        $aNetworks = array_filter(array_count_values(array_map(function ($sIP) { return implode('.', array_slice(explode('.', $sIP), 0, 2)); }, $aIPStarts)), function ($nCount) { return ($nCount >= 2); });
+        if ($aNetworks) {
+            arsort($aNetworks);
+            // Only show the first 15; otherwise, this list will be too long.
+            $aNetworks = array_slice($aNetworks, 0, 15);
+            // Resort by keys, so I can quickly see which networks are related.
+            ksort($aNetworks);
+            print('          <TD width="250" valign="top">' . "\n" .
+                  '            Top networks with multiple entries:<BR>' . "\n");
+            foreach ($aNetworks as $sNetwork => $nCount) {
+                print('            <A href="' . CURRENT_PATH . '?search_ip_start=' . rawurlencode('>=' . ip2long("$sNetwork.0.0") . ' <=' . ip2long("$sNetwork.255.255")) . '">' . $sNetwork . ".</A> ($nCount)<BR>\n");
+            }
+            print("          </TD>\n");
+        }
         print('        </TR>' . "\n" .
               '      </TABLE><BR>' . "\n\n");
     }
