@@ -115,6 +115,22 @@ if (PATH_COUNT == 1 && !ACTION) {
             }
             print("          </TD>\n");
         }
+
+        // Also check the primary networks.
+        $aNetworks = array_filter(array_count_values(array_map(function ($sIP) { return strstr($sIP, '.', true); }, $aIPStarts)), function ($nCount) { return ($nCount >= 2); });
+        if ($aNetworks) {
+            arsort($aNetworks);
+            // Only show the first 15; otherwise, this list will be too long. We have to set an additional parameter in array_slice() because it thinks our primary network IDs are numbers.
+            $aNetworks = array_slice($aNetworks, 0, 15, true);
+            // Resort by keys, so I can quickly see which networks are related.
+            ksort($aNetworks);
+            print('          <TD width="250" valign="top">' . "\n" .
+                  '            Top primary networks with multiple entries:<BR>' . "\n");
+            foreach ($aNetworks as $sNetwork => $nCount) {
+                print('            <A href="' . CURRENT_PATH . '?search_ip_start=' . rawurlencode('>=' . ip2long("$sNetwork.0.0.0") . ' <=' . ip2long("$sNetwork.255.255.255")) . '">' . $sNetwork . ".</A> ($nCount)<BR>\n");
+            }
+            print("          </TD>\n");
+        }
         print('        </TR>' . "\n" .
               '      </TABLE><BR>' . "\n\n");
     }
