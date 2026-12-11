@@ -54,6 +54,14 @@ if (PATH_COUNT == 1 && !ACTION) {
 
     lovd_showInfoTable('<B>To create a new IP entry, click here.</B>', 'question', '33%', CURRENT_PATH . '?create');
 
+    // Some statistics.
+    $zIPs = $_DB->q('SELECT ip_start, ip_end FROM ' . TABLE_IPS . ' ORDER BY ip_start')->fetchAllAssoc();
+    $nIPsListed = 0;
+    foreach ($zIPs as $zIP) {
+        $nIPsListed += ($zIP['ip_end'] - $zIP['ip_start']) + 1;
+    }
+    print('      ' . number_format($nIPsListed) . ' IP addresses listed (' . number_format($nIPsListed*100/(256*256*256*256), 2) . "% of the internet)<BR><BR>\n");
+
     require ROOT_PATH . 'class/object_ips.php';
     $_DATA = new LOVD_IP();
 
