@@ -80,6 +80,27 @@ if (PATH_COUNT == 1 && !ACTION) {
             print('      <A href="' . CURRENT_PATH . '/' . $aIP['ip_start'] . '?edit">' . long2ip($aIP['ip_start']) . "</A><BR>\n");
         }
         print("      <BR>\n");
+
+    } elseif (empty($_GET['search_ip_start']) && empty($_GET['search_ip_range'])) {
+        // Find common subnets.
+        print('      <TABLE border="0" cellpadding="0" cellspacing="0">' . "\n" .
+              '        <TR>' . "\n");
+        $aIPStarts = array_map(function ($zIP) { return long2ip($zIP['ip_start']); }, $zIPs);
+        // Then, reduce to subnets and group.
+        $aSubnets = array_filter(array_count_values(array_map(function ($sIP) { return implode('.', array_slice(explode('.', $sIP), 0, 3)); }, $aIPStarts)), function ($nCount) { return ($nCount >= 2); });
+        if ($aSubnets) {
+            arsort($aSubnets);
+            // Only show the first 15; otherwise, this list will be too long.
+            $aSubnets = array_slice($aSubnets, 0, 15);
+            print('          <TD width="250" valign="top">' . "\n" .
+                  '            Top subnets with multiple entries:<BR>' . "\n");
+            foreach ($aSubnets as $sSubnet => $nCount) {
+                print('            <A href="' . CURRENT_PATH . '?search_ip_start=' . rawurlencode('>=' . ip2long("$sSubnet.0") . ' <=' . ip2long("$sSubnet.255")) . '">' . $sSubnet . ".</A> ($nCount)<BR>\n");
+            }
+            print("          </TD>\n");
+        }
+        print('        </TR>' . "\n" .
+              '      </TABLE><BR>' . "\n\n");
     }
 
     require ROOT_PATH . 'class/object_ips.php';
