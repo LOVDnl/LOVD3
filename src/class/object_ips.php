@@ -67,6 +67,9 @@ class LOVD_IP extends LOVD_Object
         $this->aColumnsViewList =
                  array(
                         'ip_start' => array(
+                                    'view' => false,
+                                    'db'   => array('ip_start', 'ASC', true)),
+                        'ip_start_' => array(
                                     'view' => array('ID', 70),
                                     'db'   => array('ip_start', 'ASC', true)),
                         'ip_range' => array(
@@ -82,7 +85,7 @@ class LOVD_IP extends LOVD_Object
                                     'view' => array('Annotation', 700),
                                     'db'   => array('annotation', false, true)),
                       );
-        $this->sSortDefault = 'ip_start';
+        $this->sSortDefault = 'ip_start_';
 
         parent::__construct();
     }
@@ -205,6 +208,28 @@ class LOVD_IP extends LOVD_Object
         }
 
         return parent::getForm();
+    }
+
+
+
+
+
+    function prepareData ($zData = '', $sView = 'list')
+    {
+        // Prepares the data by "enriching" the variable received with links, pictures, etc.
+
+        if (!in_array($sView, array('list', 'entry'))) {
+            $sView = 'list';
+        }
+
+        // Makes sure it's an array and htmlspecialchars() all the values.
+        $zData = parent::prepareData($zData, $sView);
+
+        if ($sView == 'list') {
+            $zData['ip_start_'] = '<A href="ips/' . $zData['ip_start'] . '?edit" class="hide">' . $zData['ip_start'] . '</A>';
+        }
+
+        return $zData;
     }
 
 
