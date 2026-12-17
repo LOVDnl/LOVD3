@@ -439,6 +439,30 @@ if (PATH_COUNT == 2 && ctype_digit($_PE[1]) && ACTION == 'edit') {
     $_T->printHeader();
     $_T->printTitle();
 
+    // On the right of the page, show IP information from IPInfo.io.
+    print('
+      <DIV style="border: 0px; border-radius: 5px; background-color: #DDDDDD; padding: 10px; position: absolute; right: 10px; width: 400px;">' . "\n");
+    foreach (array_unique([$zData['ip_start'], $zData['ip_end']]) as $i => $nIP) {
+        if ($i) {
+            // This is the second IP.
+            print("        <BR>\n");
+        }
+        $aIP = array_merge(
+            [
+                'IP' => long2ip($nIP),
+            ],
+            lovd_getIPInfo(long2ip($nIP))
+        );
+        foreach ($aIP as $key => $val) {
+            print("        <B>$key</B>: $val<BR>\n");
+        }
+    }
+    // Also provide some links for navigation.
+    print('        <BR><A style="color : #000000;" href="ips?search_ip_start=' . rawurlencode('>=' . lovd_getIPPrimaryNetworkStart($zData['ip_start']) . ' <=' . lovd_getIPPrimaryNetworkEnd($zData['ip_end'])) . '">View primary network</A><BR>' . "\n" .
+          '      </DIV>' . "\n\n");
+
+
+
     lovd_errorPrint();
 
     // Tooltip JS code.
@@ -473,6 +497,8 @@ if (PATH_COUNT == 2 && ctype_digit($_PE[1]) && ACTION == 'edit') {
             ['Level', '', 'print', $zNextIP['level']],
             ['Reason', '', 'print', $zNextIP['reason']],
             ['Annotation', '', 'print', $zNextIP['annotation']],
+            ['Company', '', 'print', (lovd_getIPInfo(long2ip($zNextIP['ip_start']))['company'] ?? '')],
+            ['Country', '', 'print', (lovd_getIPInfo(long2ip($zNextIP['ip_start']))['country'] ?? '')],
         ]);
         // Can we merge?
         if ($bMergeDown) {
