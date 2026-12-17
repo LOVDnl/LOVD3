@@ -367,11 +367,12 @@ if (PATH_COUNT == 2 && ctype_digit($_PE[1]) && ACTION == 'edit') {
         // Merging within the same network.
         $bMergeDown = true;
     } elseif ($zNextIP && $zData['level'] == $zNextIP['level']
+        && lovd_getIPPrimaryNetworkStart($zData['ip_end']) == lovd_getIPPrimaryNetworkStart($zNextIP['ip_start'])
         && ($zData['ip_end'] - $zData['ip_start'] + 1) >= (256*256)
         && ($zNextIP['ip_end'] - $zNextIP['ip_start'] + 1) >= (256*256)
         && ($zNextIP['ip_start'] - $zData['ip_end']) == 1
         && $zData['reason'] == $zNextIP['reason'] && $zData['annotation'] == $zNextIP['annotation']) {
-        // Merging two adjacent full network blocks.
+        // Merging two adjacent full network blocks, within the same primary network.
         // Our reason and annotation should be the same.
         $bMergeDown = true;
     } elseif (!lovd_isIPLastInSubnet($zData['ip_end'])
@@ -488,8 +489,9 @@ if (PATH_COUNT == 2 && ctype_digit($_PE[1]) && ACTION == 'edit') {
         $aForm[] = ['', '', 'submit', 'Stretch down to *.255', 'stretch-down'];
     }
 
-    // Show the next entry if it isn't too far away, so we can offer to merge or so you can see whether the network extends further.
-    if ($zNextIP && ($zNextIP['ip_start'] - $zData['ip_end']) < (10*256*256)) {
+    // Show the next entry if it's within the same primary network so you can navigate there easily,
+    //  and perhaps we can offer to merge these entries.
+    if ($zNextIP && lovd_getIPPrimaryNetworkStart($zData['ip_end']) == lovd_getIPPrimaryNetworkStart($zNextIP['ip_start'])) {
         $aForm = array_merge($aForm, [
             'skip',
             'hr',
