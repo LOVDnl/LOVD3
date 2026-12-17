@@ -345,13 +345,23 @@ if (PATH_COUNT == 2 && ctype_digit($_PE[1]) && ACTION == 'edit') {
         'SELECT ip_start, ip_end, level, reason, annotation, IF(ip_start = ip_end, INET_NTOA(ip_start), CONCAT(INET_NTOA(ip_start), " - ", INET_NTOA(ip_end))) AS ip_range FROM ' . TABLE_IPS . ' WHERE ip_start > ? ORDER BY ip_start ASC LIMIT 1',
         [$zData['ip_start']])->fetchAssoc();
 
-    // All the logic for stretching and merging.
-    $bStretchUp = $bStretchDown = $bMergeDown = false;
+    // All the logic for stretching, filling, and merging.
+    $bStretchUp = $bStretchDown = $bFillUp = $bMergeDown = false;
+    // Only offer to fill up if we already have at least 20 subnets blocked in this network.
+    // Count how many IPs are listed already in this (secondary) network.
+    $nIPsListedInNetwork = $_DB->q('SELECT SUM((ip_end - ip_start) + 1) FROM ' . TABLE_IPS . ' WHERE ip_start >= ? AND ip_end <= ?',
+        [lovd_getIPNetworkStart($zData['ip_start']), lovd_getIPNetworkEnd($zData['ip_end'])])->fetchColumn();
 
     // Up?
     if (!lovd_isIPFirstInSubnet($zData['ip_start'])
         && (!$zPrevIP || lovd_getIPSubnetEnd($zPrevIP['ip_end']) < lovd_getIPSubnetStart($zData['ip_start']))) {
         $bStretchUp = true;
+    } elseif (lovd_isIPFirstInSubnet($zData['ip_start']) && !lovd_isIPFirstInNetwork($zData['ip_start'])
+        && (lovd_getIPInfo(long2ip($zData['ip_start']))['company'] ?? '') == (lovd_getIPInfo(long2ip($zData['ip_start']-256))['company'] ?? '')
+        && $nIPsListedInNetwork >= (20*256)
+        && (!$zPrevIP || ($zData['ip_start'] - $zPrevIP['ip_end']) > 256)) {
+        // There is space to fill up, and if we're doing a company check, the previous subnet has the same company.
+        $bFillUp = true;
     }
 
     // Down?
@@ -403,6 +413,29 @@ if (PATH_COUNT == 2 && ctype_digit($_PE[1]) && ACTION == 'edit') {
                 $aFields[] = 'ip_end';
                 $_POST['ip_end'] = lovd_getIPSubnetEnd($zData['ip_end']);
                 $_DATA->updateEntry(['ip_start' => $nID], $_POST, $aFields);
+
+            } elseif (!empty($_POST['fill-up']) && $bFillUp) {
+                // Instead of editing normally, we'll also move the start IP toward the end of the network.
+                // If we're getting any IP info, then let it depend on the company info,
+                //  to make sure we're not crossing into another company's subnet.
+                $nUpdates = 0;
+                while (!lovd_isIPFirstInNetwork($zData['ip_start']) && $nUpdates < 25
+                    && ($zData['ip_start'] - max(($zPrevIP['ip_end'] ?? -1), (lovd_getIPNetworkStart($zData['ip_start'])-1))) > 256) {
+                    $nNewID = $zData['ip_start'] - 256;
+                    // If we can get IP info, make sure the companies match.
+                    if ((lovd_getIPInfo(long2ip($nNewID))['company'] ?? '') == (lovd_getIPInfo(long2ip($zData['ip_start']))['company'] ?? '')) {
+                        // Same company, or we don't have IP data. Update the record.
+                        $_DATA->updateEntry(['ip_start' => $nID], $_POST, $aFields);
+                        // By design, updateEntry() can't help us, as we need to change the ID of the entry.
+                        $b = $_DB->q('UPDATE ' . TABLE_IPS . ' SET ip_start = ? WHERE ip_start = ?', [$nNewID, $zData['ip_start']]);
+                        $zData['ip_start'] = $nNewID;
+                        $nUpdates++;
+                    } else {
+                        // Abort.
+                        $nNewID = $zData['ip_start'];
+                        break;
+                    }
+                }
 
             } elseif (!empty($_POST['merge-down']) && $bMergeDown) {
                 // Instead of editing normally, we'll also update the end IP and merge.
@@ -482,6 +515,11 @@ if (PATH_COUNT == 2 && ctype_digit($_PE[1]) && ACTION == 'edit') {
     // If we can stretch the IP up, offer to do so.
     if ($bStretchUp) {
         $aForm[] = ['', '', 'submit', 'Stretch up to *.0', 'stretch-up'];
+    } elseif ($bFillUp) {
+        $aForm[] = ['', '', 'submit', 'Stretch up toward start of network', 'fill-up'];
+    } else {
+        // Create some space to avoid "jumping" of the form.
+        $aForm[] = 'skip';
     }
 
     // If we can stretch the IP down, offer to do so.
