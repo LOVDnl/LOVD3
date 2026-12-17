@@ -1405,7 +1405,10 @@ function lovd_getIPInfo (string $sIP)
     // This function anyway requires the user to be logged in.
     $sAPIToken = ''; // Enter your IPInfo.io API token here.
     if (!$sAPIToken) {
-        return [];
+        return [
+            'company' => 'Set your IPInfo.io API key in ' . basename(__FILE__),
+            'country' => '',
+        ];
     }
 
     if (!isset($_SESSION['ip_info'])) {
