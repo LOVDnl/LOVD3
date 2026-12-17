@@ -4,7 +4,7 @@
  * LEIDEN OPEN VARIATION DATABASE (LOVD)
  *
  * Created     : 2009-10-19
- * Modified    : 2026-12-02
+ * Modified    : 2026-12-17
  * For LOVD    : 3.0-31
  *
  * Copyright   : 2004-2026 Leiden University Medical Center; http://www.LUMC.nl/
@@ -1393,6 +1393,42 @@ function lovd_getIPData (string $sIP)
     }
 
     return ($aIPData[$sIP] ?? false);
+}
+
+
+
+
+
+function lovd_getIPInfo (string $sIP)
+{
+    // Get the information for the current IP address from IPInfo.io. We cache it to not overload their servers.
+    // This function anyway requires the user to be logged in.
+    $sAPIToken = ''; // Enter your IPInfo.io API token here.
+    if (!$sAPIToken) {
+        return [];
+    }
+
+    if (!isset($_SESSION['ip_info'])) {
+        $_SESSION['ip_info'] = [];
+    } elseif (!rand(0, 100) && count($_SESSION['ip_info']) > 2000) {
+        // 1% change for garbage cleanup.
+        // This function is called a LOT. During automated runs, the session file can get huge (dozens of MBs), storing
+        //  hundreds of thousands of IPs in there.
+        // This then slows everything down again, and increases the strain on the server.
+        $_SESSION['ip_info'] = array_slice($_SESSION['ip_info'], -100);
+    }
+
+    if (empty($_SESSION['ip_info'][$sIP]) && filter_var($sIP, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+        $aJSON = json_decode(file_get_contents("https://api.ipinfo.io/lite/$sIP?token=$sAPIToken"), true);
+        if ($aJSON) {
+            $_SESSION['ip_info'][$sIP] = [
+                'company' => ($aJSON['as_name'] ?? '') . (empty($aJSON['as_domain'])? '' : ' (' . $aJSON['as_domain'] . ')'),
+                'country' => ($aJSON['country'] ?? '') . (empty($aJSON['continent'])? '' : ' (' . $aJSON['continent'] . ')'),
+            ];
+        }
+    }
+
+    return ($_SESSION['ip_info'][$sIP] ?? []);
 }
 
 

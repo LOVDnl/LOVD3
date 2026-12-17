@@ -4,7 +4,7 @@
  * LEIDEN OPEN VARIATION DATABASE (LOVD)
  *
  * Created     : 2026-11-21
- * Modified    : 2026-12-11
+ * Modified    : 2026-12-17
  * For LOVD    : 3.0-31
  *
  * Copyright   : 2004-2026 Leiden University Medical Center; http://www.LUMC.nl/
@@ -361,6 +361,8 @@ if (PATH_COUNT == 2 && ctype_digit($_PE[1]) && ACTION == 'edit') {
         $bMergeDown = true;
     } elseif ($zNextIP && $zData['level'] == $zNextIP['level']
         && lovd_getIPNetworkStart($zData['ip_end']) == lovd_getIPNetworkStart($zNextIP['ip_start'])
+        && ((lovd_getIPInfo(long2ip($zData['ip_end']))['company'] ?? '') == (lovd_getIPInfo(long2ip($zNextIP['ip_start']))['company'] ?? '')
+            || ($zData['reason'] == $zNextIP['reason'] && $zData['annotation'] == $zNextIP['annotation']))
         && ($zNextIP['ip_start'] - $zData['ip_end']) < (50*256)) {
         // Merging within the same network.
         $bMergeDown = true;
