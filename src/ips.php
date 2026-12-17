@@ -346,7 +346,7 @@ if (PATH_COUNT == 2 && ctype_digit($_PE[1]) && ACTION == 'edit') {
         [$zData['ip_start']])->fetchAssoc();
 
     // All the logic for stretching, filling, and merging.
-    $bStretchUp = $bStretchDown = $bFillUp = $bMergeDown = false;
+    $bStretchUp = $bStretchDown = $bFillUp = $bFillDown = $bMergeDown = false;
     // Only offer to fill up if we already have at least 20 subnets blocked in this network.
     // Count how many IPs are listed already in this (secondary) network.
     $nIPsListedInNetwork = $_DB->q('SELECT SUM((ip_end - ip_start) + 1) FROM ' . TABLE_IPS . ' WHERE ip_start >= ? AND ip_end <= ?',
@@ -383,11 +383,17 @@ if (PATH_COUNT == 2 && ctype_digit($_PE[1]) && ACTION == 'edit') {
         && ($zNextIP['ip_start'] - $zData['ip_end']) == 1
         && $zData['reason'] == $zNextIP['reason'] && $zData['annotation'] == $zNextIP['annotation']) {
         // Merging two adjacent full network blocks, within the same primary network.
-        // Our reason and annotation should be the same.
+        // The company description doesn't necessarily need to be the same, but our reason and annotation should be.
         $bMergeDown = true;
     } elseif (!lovd_isIPLastInSubnet($zData['ip_end'])
         && (!$zNextIP || lovd_getIPSubnetEnd($zData['ip_end']) < lovd_getIPSubnetStart($zNextIP['ip_start']))) {
         $bStretchDown = true;
+    } elseif (lovd_isIPLastInSubnet($zData['ip_end']) && !lovd_isIPLastInNetwork($zData['ip_end'])
+        && (lovd_getIPInfo(long2ip($zData['ip_end']))['company'] ?? '') == (lovd_getIPInfo(long2ip($zData['ip_end']+256))['company'] ?? '')
+        && $nIPsListedInNetwork >= (20*256)
+        && (!$zNextIP || ($zNextIP['ip_start'] - $zData['ip_end']) > 256)) {
+        // There is space to fill down, and if we're doing a company check, the previous subnet has the same company.
+        $bFillDown = true;
     }
 
 
@@ -434,6 +440,40 @@ if (PATH_COUNT == 2 && ctype_digit($_PE[1]) && ACTION == 'edit') {
                         // Abort.
                         $nNewID = $zData['ip_start'];
                         break;
+                    }
+                }
+
+            } elseif (!empty($_POST['fill-down']) && $bFillDown) {
+                // Instead of editing normally, we'll also move the end IP toward the end of the network.
+                // If we're getting any IP info, then let it depend on the company info,
+                //  to make sure we're not crossing into another company's subnet.
+                // One major difference between the fill-up and fill-down is that, when the next network has an IP from
+                //  the same company and we're not so far from our own network's end, that we'll just blindly fill down.
+                $aFields[] = 'ip_end';
+                if ((lovd_getIPNetworkEnd($zData['ip_end']) - $zData['ip_end']) <= (50*256)
+                    && $zNextIP && (lovd_getIPNetworkStart($zNextIP['ip_start']) - lovd_getIPNetworkEnd($zData['ip_end'])) == 1
+                    && (lovd_getIPInfo(long2ip($zData['ip_end']))['company'] ?? '') == (lovd_getIPInfo(long2ip($zNextIP['ip_start']))['company'] ?? '')) {
+                    // Simple fill-down.
+                    $_POST['ip_end'] = lovd_getIPNetworkEnd($zData['ip_end']);
+                    $_DATA->updateEntry(['ip_start' => $nID], $_POST, $aFields);
+
+                } else {
+                    $nUpdates = 0;
+                    while (!lovd_isIPLastInNetwork($zData['ip_end']) && $nUpdates < 25
+                        && (min((lovd_getIPNetworkEnd($zData['ip_end'])+1), ($zNextIP['ip_start'] ?? (256*256*256*256))) - $zData['ip_end']) > 256) {
+                        $_POST['ip_end'] = $zData['ip_end'] + 256;
+                        // If we can get IP info, make sure the companies match.
+                        if ((lovd_getIPInfo(long2ip($zData['ip_end']))['company'] ?? '') == (lovd_getIPInfo(long2ip($_POST['ip_end']))['company'] ?? '')
+                            || (in_array($zData['annotation'], $aBadCompanies) && isset($aBadCompanies[(lovd_getIPInfo(long2ip($_POST['ip_end']))['company'] ?? '')])
+                                    && $zData['annotation'] == $aBadCompanies[(lovd_getIPInfo(long2ip($_POST['ip_end']))['company'] ?? '')])) {
+                            // Same company, or we don't have IP data. Update the record.
+                            $_DATA->updateEntry(['ip_start' => $nID], $_POST, $aFields);
+                            $zData['ip_end'] = $_POST['ip_end'];
+                            $nUpdates++;
+                        } else {
+                            // Abort.
+                            break;
+                        }
                     }
                 }
 
@@ -525,6 +565,11 @@ if (PATH_COUNT == 2 && ctype_digit($_PE[1]) && ACTION == 'edit') {
     // If we can stretch the IP down, offer to do so.
     if ($bStretchDown) {
         $aForm[] = ['', '', 'submit', 'Stretch down to *.255', 'stretch-down'];
+    } elseif ($bFillDown) {
+        $aForm[] = ['', '', 'submit', 'Stretch down toward end of network', 'fill-down'];
+    } else {
+        // Create some space to avoid "jumping" of the form.
+        $aForm[] = 'skip';
     }
 
     // Show the next entry if it's within the same primary network so you can navigate there easily,
